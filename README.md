@@ -37,7 +37,7 @@ This build is client-side only. Do not install it on a dedicated server.
 
 1. Install Minecraft Forge for Minecraft 1.20.1.
 2. Build the project locally with Java 17.
-3. Copy `build/libs/flashback-1.0.1.jar` into the profile's `mods` folder.
+3. Copy `build/libs/flashback-1.0.2.jar` into the profile's `mods` folder.
 4. Remove older Flashback JARs from that folder, then start the game.
 
 ## Building
@@ -59,7 +59,7 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew clean build --no-daemon
 The distributable artifact is generated at:
 
 ```text
-build/libs/flashback-1.0.1.jar
+build/libs/flashback-1.0.2.jar
 ```
 
 The `-slim.jar` artifact does not contain the bundled runtime libraries and should not be installed by end users.

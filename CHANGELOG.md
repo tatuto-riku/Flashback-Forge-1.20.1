@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.2
+
+Export interpolation hotfix for the Forge 1.20.1 port.
+
+### Fixed
+
+- Exported entity movement could be limited to integer replay ticks, producing severely choppy motion even at 30 or 60 FPS
+- Entity animation and rotation interpolation could be reset on every exported frame
+- The export preview could show the same stuttering as the resulting MP4 or PNG sequence
+
+### Compatibility
+
+- Minecraft 1.20.1
+- Forge 47.4.10 or newer in the 1.20.1 series
+- Java 17
+
 ## 1.0.1
 
 Maintenance and compatibility release for the Forge 1.20.1 port.

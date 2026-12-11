@@ -76,11 +76,16 @@ public abstract class MixinGameRenderer {
         }
 
         ReplayServer replayServer = Flashback.getReplayServer();
-        float replayPartialTick = replayServer != null && replayServer.replayPaused
-            ? 1.0f : partialTick;
+        // ExportJob deliberately keeps the replay server paused and advances it one exact frame
+        // at a time.  That is not a visually paused replay: the export partial tick must still be
+        // used so recorded sub-tick positions and vanilla entity animation interpolate smoothly.
+        // Treating export as an ordinary pause pins everything to integer replay ticks, which
+        // makes both the export preview and the resulting video visibly stutter.
+        boolean freezeReplayFrame = replayServer != null && replayServer.replayPaused
+                && !Flashback.isExporting();
+        float replayPartialTick = freezeReplayFrame ? 1.0f : partialTick;
 
-        if (replayServer != null && replayServer.replayPaused
-                && Minecraft.getInstance().level != null) {
+        if (freezeReplayFrame && Minecraft.getInstance().level != null) {
             // Consume movement packets queued immediately before pausing or during a seek. A
             // LivingEntity otherwise approaches its network target over several later client
             // ticks even though the replay timeline itself is already stopped.
