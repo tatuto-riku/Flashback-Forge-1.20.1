@@ -9,6 +9,7 @@ import com.moulberry.flashback.Flashback;
 import com.moulberry.flashback.PacketHelper;
 import com.moulberry.flashback.RegistryMetaHelper;
 import com.moulberry.flashback.action.*;
+import com.moulberry.flashback.compat.ImmersivePortalsCompat;
 import com.moulberry.flashback.compat.ImmersiveVehiclesReplayCompat;
 import com.moulberry.flashback.io.AsyncReplaySaver;
 import com.moulberry.flashback.io.ReplayWriter;
@@ -119,6 +120,7 @@ public class Recorder {
     private boolean finishedConfiguration = false;
     private boolean finishedPausing = false;
     private ResourceKey<Level> lastDimensionType = null;
+    private boolean nextChunkForcePlaySnapshot = false;
 
     private volatile boolean needsInitialSnapshot = true;
     private volatile boolean closeForWriting = false;
@@ -291,6 +293,8 @@ public class Recorder {
 
             var chunkMeta = new FlashbackChunkMeta();
             chunkMeta.duration = this.writtenTicksInChunk;
+            chunkMeta.forcePlaySnapshot = this.nextChunkForcePlaySnapshot;
+            this.nextChunkForcePlaySnapshot = false;
             this.metadata.chunks.put(chunkName, chunkMeta);
             this.metadata.totalTicks = this.writtenTicks;
             String metadata = GSON.toJson(this.metadata.toJson());
@@ -300,6 +304,9 @@ public class Recorder {
             this.writtenTicksInChunk = 0;
 
             if (!close) {
+                if (changedDimensions && ImmersivePortalsCompat.isLoaded()) {
+                    this.nextChunkForcePlaySnapshot = true;
+                }
                 // When we finish pausing, we write the snapshot as normal packets directly
                 if (this.finishedPausing) {
                     this.asyncReplaySaver.submit(ReplayWriter::startSnapshot);
@@ -822,6 +829,9 @@ public class Recorder {
             connection.registryAccess().freeze(), level.dimensionTypeId(), level.dimension(), hashedSeed, 1, Minecraft.getInstance().options.getEffectiveRenderDistance(), level.getServerSimulationDistance(),
             localPlayer.isReducedDebugInfo(), localPlayer.shouldShowDeathScreen(), level.isDebug(), level.getLevelData().isFlat, Optional.empty(), 0);
         gamePackets.add(loginPacket);
+        if (ImmersivePortalsCompat.isLoaded()) {
+            ImmersivePortalsCompat.appendDimSyncPacket(gamePackets);
+        }
 
         // Write local player
         this.asyncReplaySaver.writeGamePackets(gamePackets);
@@ -909,12 +919,8 @@ public class Recorder {
         if (Runtime.getRuntime().availableProcessors() <= 1) {
             List<ClientboundLevelChunkWithLightPacket> levelChunkPackets = new ArrayList<>();
 
-            AtomicReferenceArray<LevelChunk> chunks = clientChunkCache.storage.chunks;
-            for (int i = 0; i < chunks.length(); i++) {
-                LevelChunk chunk = chunks.get(i);
-                if (chunk != null) {
-                    levelChunkPackets.add(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
-                }
+            for (LevelChunk chunk : ImmersivePortalsCompat.getLoadedChunks(clientChunkCache)) {
+                levelChunkPackets.add(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
             }
 
             int centerX = localPlayer.getBlockX() >> 4;
@@ -940,13 +946,9 @@ public class Recorder {
             }
             List<PositionedTask> levelChunkPacketTasks = new ArrayList<>();
 
-            AtomicReferenceArray<LevelChunk> chunks = clientChunkCache.storage.chunks;
-            for (int i = 0; i < chunks.length(); i++) {
-                LevelChunk chunk = chunks.get(i);
-                if (chunk != null) {
-                    var task = pool.submit(() -> new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), new BitSet(), new BitSet()));
-                    levelChunkPacketTasks.add(new PositionedTask(chunk.getPos(), task));
-                }
+            for (LevelChunk chunk : ImmersivePortalsCompat.getLoadedChunks(clientChunkCache)) {
+                var task = pool.submit(() -> new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), new BitSet(), new BitSet()));
+                levelChunkPacketTasks.add(new PositionedTask(chunk.getPos(), task));
             }
 
             int centerX = localPlayer.getBlockX() >> 4;
@@ -1041,6 +1043,9 @@ public class Recorder {
         // IV's vanilla wrapper entities contain almost no state. Store the same full-state
         // handshake that its server normally sends so vehicles survive snapshot seeks.
         ImmersiveVehiclesReplayCompat.appendSnapshotPackets(level, gamePackets);
+        if (ImmersivePortalsCompat.isLoaded()) {
+            ImmersivePortalsCompat.appendSnapshotPackets(level, gamePackets);
+        }
 
         // Map data
         for (Map.Entry<String, MapItemSavedData> entry : level.mapData.entrySet()) {

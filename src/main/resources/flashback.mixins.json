@@ -97,6 +97,8 @@
     "replay_server.MixinServerLevel",
     "replay_server.MixinServerLoginPacketListenerImpl",
     "visuals.MixinLevel",
-    "compat.MixinImmersiveVehiclesWorldReplay"
+    "compat.MixinImmersiveVehiclesWorldReplay",
+    "compat.MixinImmPtlChunkDataSyncManager",
+    "compat.MixinImmPtlChunkTrackingGraph"
   ]
 }
