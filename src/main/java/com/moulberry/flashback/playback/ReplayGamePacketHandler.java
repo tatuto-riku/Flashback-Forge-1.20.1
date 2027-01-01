@@ -384,8 +384,13 @@ public class ReplayGamePacketHandler implements ClientGamePacketListener {
     }
 
     @Override
-    public void handleAddPlayer(ClientboundAddPlayerPacket clientboundAddPlayerPacket) {
-        throw new UnsupportedPacketException(clientboundAddPlayerPacket);
+    public void handleAddPlayer(ClientboundAddPlayerPacket packet) {
+        // Live 1.20.1 spawns use packed angles. Reuse the snapshot player path for
+        // profile lookup, replay viewer ID remapping and pending entity ordering.
+        float yaw = packet.getyRot() * (360.0F / 256.0F);
+        float pitch = packet.getxRot() * (360.0F / 256.0F);
+        handleAddEntity(new ClientboundAddEntityPacket(packet.getEntityId(), packet.getPlayerId(),
+                packet.getX(), packet.getY(), packet.getZ(), pitch, yaw, EntityType.PLAYER, 0, Vec3.ZERO, yaw));
     }
 
     @Override
