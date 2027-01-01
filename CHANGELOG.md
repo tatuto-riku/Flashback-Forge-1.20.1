@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+### Fixed
+
+- Fixed a replay crash when a player appears during playback. Flashback now handles Minecraft 1.20.1 player spawn packets using the same spawn logic as replay snapshots (#4).
+
 ## 1.0.2
 
 Export interpolation hotfix for the Forge 1.20.1 port.
