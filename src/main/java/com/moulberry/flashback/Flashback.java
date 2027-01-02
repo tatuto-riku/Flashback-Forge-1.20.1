@@ -10,6 +10,7 @@ import com.mojang.serialization.Lifecycle;
 import com.moulberry.flashback.action.*;
 import com.moulberry.flashback.command.BetterColorArgument;
 import com.moulberry.flashback.compat.DistantHorizonsSupport;
+import com.moulberry.flashback.compat.ImmersivePortalsCompat;
 import com.moulberry.flashback.compat.simple_voice_chat.SimpleVoiceChatPlayback;
 import com.moulberry.flashback.configuration.FlashbackConfig;
 import com.moulberry.flashback.exporting.AsyncFileDialogs;
@@ -897,6 +898,23 @@ public class Flashback {
 
                 WritableRegistry<LevelStem> registryOverworld = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
                 registryOverworld.register(LevelStem.OVERWORLD,  new LevelStem(overworld, new EmptyLevelSource(plains)), Lifecycle.stable());
+                if (ImmersivePortalsCompat.isLoaded()) {
+                    for (var entry : dataLoadContext.datapackDimensions().registryOrThrow(Registries.LEVEL_STEM).entrySet()) {
+                        if (!entry.getKey().equals(LevelStem.OVERWORLD)) {
+                            registryOverworld.register(entry.getKey(), new LevelStem(entry.getValue().type(), new EmptyLevelSource(plains)), Lifecycle.stable());
+                        }
+                    }
+                    if (!registryOverworld.containsKey(LevelStem.NETHER)) {
+                        dataLoadContext.datapackWorldgen().registryOrThrow(Registries.DIMENSION_TYPE)
+                            .getHolder(BuiltinDimensionTypes.NETHER)
+                            .ifPresent(nether -> registryOverworld.register(LevelStem.NETHER, new LevelStem(nether, new EmptyLevelSource(plains)), Lifecycle.stable()));
+                    }
+                    if (!registryOverworld.containsKey(LevelStem.END)) {
+                        dataLoadContext.datapackWorldgen().registryOrThrow(Registries.DIMENSION_TYPE)
+                            .getHolder(BuiltinDimensionTypes.END)
+                            .ifPresent(end -> registryOverworld.register(LevelStem.END, new LevelStem(end, new EmptyLevelSource(plains)), Lifecycle.stable()));
+                    }
+                }
                 registryOverworld.freeze();
 
                 Registry<LevelStem> registryEmpty = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable()).freeze();

@@ -3,6 +3,7 @@ package com.moulberry.flashback.playback;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Either;
 import com.moulberry.flashback.Flashback;
+import com.moulberry.flashback.compat.ImmersivePortalsCompat;
 import com.moulberry.flashback.ServerPlayNetworking;
 import com.moulberry.flashback.PacketHelper;
 import com.moulberry.flashback.exception.UnsupportedPacketException;
@@ -251,6 +252,10 @@ public class ReplayGamePacketHandler implements ClientGamePacketListener {
 
     public ServerLevel level() {
         return this.replayServer.getLevel(this.currentDimension);
+    }
+
+    public void setCurrentDimension(ResourceKey<Level> dimension) {
+        this.currentDimension = dimension;
     }
 
     @Override
@@ -744,7 +749,13 @@ public class ReplayGamePacketHandler implements ClientGamePacketListener {
 
     @Override
     public void handleForgetLevelChunk(ClientboundForgetLevelChunkPacket clientboundForgetLevelChunkPacket) {
-        throw new UnsupportedPacketException(clientboundForgetLevelChunkPacket);
+        if (!ImmersivePortalsCompat.isLoaded()) {
+            throw new UnsupportedPacketException(clientboundForgetLevelChunkPacket);
+        }
+        long packed = ChunkPos.asLong(clientboundForgetLevelChunkPacket.getX(), clientboundForgetLevelChunkPacket.getZ());
+        for (ReplayPlayer replayViewer : this.replayServer.getReplayViewers()) {
+            replayViewer.pendingChunks.remove(packed);
+        }
     }
 
     @Override
@@ -829,7 +840,18 @@ public class ReplayGamePacketHandler implements ClientGamePacketListener {
 
         if (forceReset) {
             this.replayServer.clearReplayTempFolder();
-            if (this.currentDimension == dimension) {
+            if (ImmersivePortalsCompat.isLoaded()) {
+                ServerLevel targetExisting = this.replayServer.getLevel(dimension);
+                if (targetExisting != null) {
+                    this.replayServer.clearLevel(targetExisting);
+                }
+                if (this.currentDimension != null && this.currentDimension != dimension) {
+                    ServerLevel prevLevel = this.level();
+                    if (prevLevel != null) {
+                        this.replayServer.clearLevel(prevLevel);
+                    }
+                }
+            } else if (this.currentDimension == dimension) {
                 this.replayServer.clearLevel(this.level());
             }
         }
@@ -865,21 +887,24 @@ public class ReplayGamePacketHandler implements ClientGamePacketListener {
         ((ServerLevelExt) newLevel).flashback$setSeedHash(commonPlayerSpawnInfo.map(ClientboundLoginPacket::seed, ClientboundRespawnPacket::getSeed));
         this.replayServer.followLocalPlayerNextTickIfWrongDimension = true;
 
-        if (newLevel != oldLevel) {
+        boolean immPtlLoaded = ImmersivePortalsCompat.isLoaded();
+        if (newLevel != oldLevel || (immPtlLoaded && this.currentDimension != dimension)) {
             // Move local player and replay viewer
-            if (localPlayer != null) {
+            if (localPlayer != null && (!immPtlLoaded || localPlayer.level() != newLevel)) {
                 localPlayer.teleportTo(newLevel, 0.0, 0.0, 0.0, Set.of(), 0.0f, 0.0f);
             }
             for (ReplayPlayer replayViewer : this.replayServer.getReplayViewers()) {
-                replayViewer.teleportTo(newLevel, replayViewer.getX(), replayViewer.getY(), replayViewer.getZ(), Set.of(),
-                    replayViewer.getYRot(), replayViewer.getXRot());
-                replayViewer.followLocalPlayerNextTick = true;
+                if (!immPtlLoaded || replayViewer.level() != newLevel) {
+                    replayViewer.teleportTo(newLevel, replayViewer.getX(), replayViewer.getY(), replayViewer.getZ(), Set.of(),
+                        replayViewer.getYRot(), replayViewer.getXRot());
+                    replayViewer.followLocalPlayerNextTick = true;
+                }
             }
         }
 
-        // Delete current dimension
+        // Delete current dimension (keep levels alive when Immersive Portals is active)
         if (this.currentDimension != null && this.currentDimension != dimension) {
-            if (this.currentDimension == Level.OVERWORLD) {
+            if (this.currentDimension == Level.OVERWORLD || immPtlLoaded) {
                 this.replayServer.clearLevel(this.level());
             } else if (this.currentDimension != null) {
                 ServerLevel level = this.replayServer.levels.remove(this.currentDimension);

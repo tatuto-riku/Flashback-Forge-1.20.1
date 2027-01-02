@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
 import com.moulberry.flashback.Flashback;
+import com.moulberry.flashback.compat.ImmersivePortalsCompat;
+import com.moulberry.flashback.ext.ServerLevelExt;
 import com.moulberry.flashback.ServerPlayNetworking;
 import com.moulberry.flashback.SneakyThrow;
 import com.moulberry.flashback.ext.LevelChunkExt;
@@ -361,7 +363,15 @@ public class ReplayServer extends IntegratedServer {
 
         super.initServer();
 
-        this.overworld().noSave = true;
+        if (ImmersivePortalsCompat.isLoaded()) {
+            for (ServerLevel level : this.getAllLevels()) {
+                level.noSave = true;
+                ((ServerLevelExt) level).flashback$setCanSpawnEntities(false);
+            }
+            ImmersivePortalsCompat.syncRecordsFromReplayServer(this);
+        } else {
+            this.overworld().noSave = true;
+        }
 
         return true;
     }
@@ -541,6 +551,10 @@ public class ReplayServer extends IntegratedServer {
     }
 
     public void handleGamePacket(FriendlyByteBuf friendlyByteBuf) {
+        if (ImmersivePortalsCompat.isLoaded()
+                && ImmersivePortalsCompat.tryHandleRawGamePacket(this, this.gamePacketHandler, friendlyByteBuf)) {
+            return;
+        }
         Packet<? super ClientGamePacketListener> packet;
         try {
             int i = friendlyByteBuf.readVarInt();
@@ -560,6 +574,11 @@ public class ReplayServer extends IntegratedServer {
                 && cp.getIdentifier().equals(ReplayGamePacketHandler.EXTRA_ENTITY_SPAWN_DATA);
         if (!isExtraEntitySpawnData && !AllowPendingEntityPacketSet.allowPendingEntity(packet)) {
             this.gamePacketHandler.flushPendingEntities();
+        }
+        if (ImmersivePortalsCompat.isLoaded()
+                && packet instanceof ClientboundCustomPayloadPacket customPayload
+                && ImmersivePortalsCompat.handleReplayCustomPayload(this, this.gamePacketHandler, customPayload)) {
+            return;
         }
         // Always dispatch through Packet#handle. Forge uses it to release the decoded
         // custom-payload buffer after the handler has made any required copies.
@@ -836,6 +855,9 @@ public class ReplayServer extends IntegratedServer {
             this.initializedWithSnapshot = true;
 
             // Play initial snapshot
+            if (ImmersivePortalsCompat.isLoaded()) {
+                ImmersivePortalsCompat.ensureDimensionRecords(this);
+            }
             ReplayReader replayReader = this.playableChunksByStart.get(0).getOrLoadReplayReader();
             replayReader.handleSnapshot(this);
             this.gamePacketHandler.flushPendingEntities();
@@ -1310,6 +1332,9 @@ public class ReplayServer extends IntegratedServer {
         this.processedSnapshot = true;
         this.clearDataForPlayingSnapshot();
         this.snapshotViewerPacketDeliveryPending = true;
+        if (ImmersivePortalsCompat.isLoaded()) {
+            ImmersivePortalsCompat.ensureDimensionRecords(this);
+        }
         replayReader.handleSnapshot(this);
 
         // Snapshot actions queue up entity spawns instead of adding them to the level directly.
